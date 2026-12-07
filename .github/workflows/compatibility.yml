@@ -1,9 +1,8 @@
 name: Dia build compatibility
 on:
-  push:
-    branches: [feature/dia-1.60.1-auto-compat]
   pull_request:
     branches: [main]
+  workflow_call:
   workflow_dispatch:
   schedule:
     - cron: '17 */6 * * *'
@@ -22,6 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python3 tests/compat/test-build.py
       - id: pick
         run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
@@ -32,7 +32,11 @@ jobs:
           jq -r '"version=" + .version, "build=" + .build' "$RUNNER_TEMP/build.json" >> "$GITHUB_OUTPUT"
   acceptance:
     needs: detect
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

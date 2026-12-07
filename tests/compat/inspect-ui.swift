@@ -29,15 +29,58 @@ if CommandLine.arguments[2] == "quit" {
 guard AXIsProcessTrusted() else { fail("A desktop with Accessibility access is required to attest UI behavior") }
 let ui = AXUIElementCreateApplication(app.processIdentifier)
 AXUIElementSetMessagingTimeout(ui, 3)
-func hasTestPage() -> Bool {
-    items(ui, kAXWindowsAttribute).contains { (value($0, kAXTitleAttribute) as? String ?? "").contains("DiaLocaleSmoke921") }
+func showsPage(_ marker: String) -> Bool {
+    items(ui, kAXWindowsAttribute).contains { (value($0, kAXTitleAttribute) as? String ?? "").contains(marker) }
 }
 for _ in 0..<60 {
-    if hasTestPage() { break }
+    if showsPage("DiaLocaleSmoke921") { break }
     Thread.sleep(forTimeInterval: 0.5)
 }
-guard hasTestPage() else { fail("The local test page did not appear in the Dia window") }
+guard showsPage("DiaLocaleSmoke921") else { fail("The local test page did not appear in the Dia window") }
 guard let rawMenu = value(ui, kAXMenuBarAttribute), CFGetTypeID(rawMenu) == AXUIElementGetTypeID() else { fail("No accessible menu bar") }
 let titles = items(rawMenu as! AXUIElement, kAXChildrenAttribute).compactMap { value($0, kAXTitleAttribute) as? String }
 guard titles.contains("文件") && titles.contains("编辑") else { fail("Expected Chinese menu headings were not visible") }
-print("PASS: official local page opened and the running Dia menu shows 文件 and 编辑")
+// Exercise the context menu and tab switch that had previously stalled the main thread.
+func key(_ code: CGKeyCode, flags: CGEventFlags = []) {
+    for down in [true, false] {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+        event?.flags = flags
+        event?.postToPid(app.processIdentifier)
+    }
+}
+guard let window = items(ui, kAXWindowsAttribute).first,
+      let rawPosition = value(window, kAXPositionAttribute),
+      let rawSize = value(window, kAXSizeAttribute),
+      CFGetTypeID(rawPosition) == AXValueGetTypeID(),
+      CFGetTypeID(rawSize) == AXValueGetTypeID() else { fail("Missing browser window geometry") }
+var origin = CGPoint.zero
+var size = CGSize.zero
+guard AXValueGetValue(rawPosition as! AXValue, .cgPoint, &origin),
+      AXValueGetValue(rawSize as! AXValue, .cgSize, &size) else { fail("Invalid window geometry") }
+let middle = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+for kind in [CGEventType.rightMouseDown, .rightMouseUp] {
+    CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: middle, mouseButton: .right)?.postToPid(app.processIdentifier)
+}
+var opened = false
+for _ in 0..<30 {
+    var hit: AXUIElement?
+    if AXUIElementCopyElementAtPosition(ui, Float(middle.x + 15), Float(middle.y + 12), &hit) == .success,
+       let hit = hit, let role = value(hit, kAXRoleAttribute) as? String,
+       [kAXMenuItemRole as String, kAXMenuRole as String].contains(role) { opened = true; break }
+    Thread.sleep(forTimeInterval: 0.1)
+}
+guard opened else { fail("Could not observe the open context menu") }
+key(53) // Escape
+key(17, flags: .maskCommand) // Command-T
+for _ in 0..<30 {
+    if !showsPage("DiaLocaleSmoke921") { break }
+    Thread.sleep(forTimeInterval: 0.2)
+}
+guard !showsPage("DiaLocaleSmoke921") else { fail("New tab did not become active after Escape") }
+key(48, flags: [.maskControl, .maskShift]) // previous tab
+for _ in 0..<30 {
+    if showsPage("DiaLocaleSmoke921") { break }
+    Thread.sleep(forTimeInterval: 0.2)
+}
+guard showsPage("DiaLocaleSmoke921") else { fail("Tab switch did not return to the local page") }
+print("PASS: Chinese menus, page display, context menu, Escape and tab switch")
