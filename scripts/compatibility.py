@@ -23,7 +23,8 @@ SCHEMA = 1
 def engine_id(root=ROOT):
     digest = hashlib.sha256()
     paths = ["dia-zh.command", "native/DiaZhMenu.m", "scripts/sign-app.zsh",
-             "scripts/build-menu.zsh", "translations/zh-Hans.strings",
+             "scripts/build-menu.zsh", "scripts/follow.py", "scripts/language-preference.jxa",
+             "translations/zh-Hans.strings",
              "translations/menu-keys.txt"]
     paths += sorted(str(p.relative_to(root)) for p in (root / "native/entitlements").glob("*.plist"))
     for name in paths:
@@ -73,7 +74,10 @@ def validate(record, expected, run):
         or run.get("event") not in ("workflow_dispatch", "schedule")
         or run.get("conclusion") != "success"):
         raise ValueError("No successful trusted runtime acceptance")
-    return {**expected, "mode": "core", "run": run["html_url"], "schema": SCHEMA}
+    automatic = record.get("automatic")
+    if automatic not in (None, "apple-language"):
+        raise ValueError("Unexpected automatic update mechanism")
+    return {**expected, "mode": "core", "automatic": automatic, "run": run["html_url"], "schema": SCHEMA}
 
 
 def verified(expected):
@@ -84,7 +88,8 @@ def verified(expected):
         raise ValueError("No verified record for this exact configuration")
     commit = entries[0]
     if not (commit["commit"]["verification"]["verified"] and
-            (commit.get("committer") or {}).get("id") == 41898282 and
+            (commit.get("author") or {}).get("id") == 41898282 and
+            (commit.get("committer") or {}).get("id") in (41898282, 19864447) and
             re.fullmatch("[0-9a-f]{40}", commit["sha"])):
         raise ValueError("Catalog entry lacks a verified GitHub Actions commit")
     entry = gh(f"/contents/{key}?ref={commit['sha']}")
@@ -119,7 +124,8 @@ def main():
     info = installed(args.app)
     if args.command == "record":
         record = {**info, "schema": SCHEMA, "mode": "core", "source": os.environ["GITHUB_SHA"],
-                  "run": int(os.environ["GITHUB_RUN_ID"])}
+                  "run": int(os.environ["GITHUB_RUN_ID"]),
+                  "automatic": "apple-language" if os.environ.get("DIA_NATIVE_LANGUAGE_PASSED") == "1" else None}
         key = identifier(info["version"], info["build"], info["macos"], info["engine"])
         save(Path(os.environ["RUNNER_TEMP"]) / "dia-catalog" / key, record)
     else:

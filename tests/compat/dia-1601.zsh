@@ -23,4 +23,15 @@ python3 "$root/tests/compat/check-install.py" "$root/dia-zh.command" "$stage/ins
 "$root/dia-zh.command" restore
 "$root/dia-zh.command" audit
 codesign -v --deep --strict -R='anchor apple generic and certificate leaf[subject.OU] = "S6N382Y83G"' "$DIA_APP_PATH"
+unset DIA_NATIVE_LANGUAGE_PASSED
+if zsh "$root/tests/compat/native-language.zsh" "$DIA_APP_PATH" "$stage/inspect-ui" "$stage/dia-locale-smoke.html"; then
+  export DIA_NATIVE_LANGUAGE_PASSED=1
+else
+  print 'Official per-app language preference did not pass the UI checks; silent activation stays unavailable.'
+fi
 python3 "$root/scripts/compatibility.py" record --app "$DIA_APP_PATH"
+[[ "${DIA_NATIVE_LANGUAGE_PASSED:-0}" == 1 ]] || print '::notice::Only interactive core mode is eligible for this combination.'
+if [[ "${GITHUB_REF_TYPE:-}" == tag && "${DIA_NATIVE_LANGUAGE_PASSED:-0}" != 1 ]]; then
+  print -u2 'Release blocked: automatic post-update localization has not been observed on this macOS.'
+  exit 1
+fi

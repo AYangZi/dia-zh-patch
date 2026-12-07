@@ -55,6 +55,8 @@ Dia 简体中文补丁 $PATCH_VERSION
   ./dia-zh.command status
   ./dia-zh.command match      # 核对官方应用与已验收记录
   ./dia-zh.command restore
+  ./dia-zh.command follow-on   # 启用后台匹配
+  ./dia-zh.command follow-off  # 停用并还原由工具设置的语言偏好
   ./dia-zh.command help
 
 覆盖级别：
@@ -890,6 +892,8 @@ interactive_menu() {
 main() {
   local command="${1:-}"
   case "$command" in
+    follow-on) python3 "$SCRIPT_DIR/scripts/follow.py" enable ;;
+    follow-off) python3 "$SCRIPT_DIR/scripts/follow.py" disable ;;
     match) python3 "$SCRIPT_DIR/scripts/compatibility.py" match --app "$APP_PATH" ;;
     apply) apply_patch_transaction ;;
     audit) audit_all ;;

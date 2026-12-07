@@ -37,3 +37,7 @@ GitHub Actions for Release archives.
 
 See the [Chinese README](README.md) for installation, Code 6 troubleshooting,
 signing details, recovery, and development instructions.
+
+## Development branch for 1.60.1 (92169)
+
+Runtime acceptance includes visible Chinese menus, a local page, the context menu, tab switching and restoration. The optional follower checks signed records and uses a per-app macOS language preference only on a verified official build. A core-only result never activates this preference. Run `./dia-zh.command match`, `follow-on` or `follow-off`.

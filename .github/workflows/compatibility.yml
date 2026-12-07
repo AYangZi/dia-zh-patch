@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: dia-compat-${{ github.ref }}
+  group: dia-build-and-language-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   detect:
@@ -17,6 +17,8 @@ jobs:
     outputs:
       version: ${{ steps.pick.outputs.version }}
       build: ${{ steps.pick.outputs.build }}
+      existing: ${{ steps.previous.outputs.cache-hit }}
+      key: ${{ steps.identity.outputs.key }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,6 +26,7 @@ jobs:
       - run: |
           python3 tests/compat/test-build.py
           python3 tests/compat/test-match.py
+          python3 tests/compat/test-follow.py
       - id: pick
         run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
@@ -32,7 +35,20 @@ jobs:
             echo '{"version":"1.60.1","build":"92169"}' > "$RUNNER_TEMP/build.json"
           fi
           jq -r '"version=" + .version, "build=" + .build' "$RUNNER_TEMP/build.json" >> "$GITHUB_OUTPUT"
+      - id: identity
+        env:
+          TARGET: ${{ steps.pick.outputs.build }}
+          INPUTS: ${{ hashFiles('dia-zh.command', 'native/**', 'scripts/**', 'translations/**', 'manifests/**', 'tests/**', '.github/workflows/compatibility.yml') }}
+        run: echo "key=dia-verified-v1-$TARGET-$INPUTS" >> "$GITHUB_OUTPUT"
+      - id: previous
+        if: github.event_name == 'schedule'
+        uses: actions/cache/restore@v4
+        with:
+          path: .compat-marker
+          key: ${{ steps.identity.outputs.key }}
+          lookup-only: true
   acceptance:
+    if: needs.detect.outputs.existing != 'true'
     needs: detect
     strategy:
       fail-fast: false
@@ -64,6 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,3 +95,8 @@ jobs:
           DIA_VERSION: ${{ needs.detect.outputs.version }}
           DIA_BUILD: ${{ needs.detect.outputs.build }}
         run: python3 scripts/publish-compatibility.py
+      - run: touch .compat-marker
+      - uses: actions/cache/save@v4
+        with:
+          path: .compat-marker
+          key: ${{ needs.detect.outputs.key }}

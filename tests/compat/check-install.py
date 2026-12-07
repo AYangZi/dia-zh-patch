@@ -41,6 +41,8 @@ with subprocess.Popen([installer, "apply"], stdin=slave, stdout=slave, stderr=sl
                     subprocess.run(["open", "-a", app, str(test_page)], check=True, timeout=20)
                     subprocess.run([inspector, app, "check"], check=True, timeout=90)
                     passed = True
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as err:
+                    print(f"GUI acceptance failed: {err}", file=sys.stderr, flush=True)
                 finally:
                     os.write(master, b"yes\n" if passed else b"no\n")
         if child.wait(timeout=180) or not passed:

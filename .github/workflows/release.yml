@@ -7,12 +7,11 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   compatibility:
     uses: ./.github/workflows/compatibility.yml
-    permissions:
-      contents: read
   prerelease:
     needs: compatibility
     runs-on: macos-15
