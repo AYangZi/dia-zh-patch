@@ -1,0 +1,49 @@
+name: Dia build compatibility
+on:
+  push:
+    branches: [feature/dia-1.60.1-auto-compat]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: dia-compat-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+      build: ${{ steps.pick.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: pick
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            python3 scripts/dia-build.py latest > "$RUNNER_TEMP/build.json"
+          else
+            echo '{"version":"1.60.1","build":"92169"}' > "$RUNNER_TEMP/build.json"
+          fi
+          jq -r '"version=" + .version, "build=" + .build' "$RUNNER_TEMP/build.json" >> "$GITHUB_OUTPUT"
+  acceptance:
+    needs: detect
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: ./tests/run-tests.zsh
+      - name: Validate official bundle, visible Chinese UI and same-build restore
+        env:
+          DIA_VERSION: ${{ needs.detect.outputs.version }}
+          DIA_BUILD: ${{ needs.detect.outputs.build }}
+        run: zsh tests/compat/dia-1601.zsh "$DIA_VERSION" "$DIA_BUILD"
