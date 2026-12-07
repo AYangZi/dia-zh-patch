@@ -53,6 +53,7 @@ Dia 简体中文补丁 $PATCH_VERSION
   ./dia-zh.command apply
   ./dia-zh.command audit
   ./dia-zh.command status
+  ./dia-zh.command match      # 核对官方应用与已验收记录
   ./dia-zh.command restore
   ./dia-zh.command help
 
@@ -889,6 +890,7 @@ interactive_menu() {
 main() {
   local command="${1:-}"
   case "$command" in
+    match) python3 "$SCRIPT_DIR/scripts/compatibility.py" match --app "$APP_PATH" ;;
     apply) apply_patch_transaction ;;
     audit) audit_all ;;
     status) show_status ;;

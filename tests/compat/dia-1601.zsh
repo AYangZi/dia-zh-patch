@@ -23,3 +23,4 @@ python3 "$root/tests/compat/check-install.py" "$root/dia-zh.command" "$stage/ins
 "$root/dia-zh.command" restore
 "$root/dia-zh.command" audit
 codesign -v --deep --strict -R='anchor apple generic and certificate leaf[subject.OU] = "S6N382Y83G"' "$DIA_APP_PATH"
+python3 "$root/scripts/compatibility.py" record --app "$DIA_APP_PATH"
