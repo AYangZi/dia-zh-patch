@@ -23,7 +23,7 @@ SCHEMA = 1
 def engine_id(root=ROOT):
     digest = hashlib.sha256()
     paths = ["dia-zh.command", "native/DiaZhMenu.m", "scripts/sign-app.zsh",
-             "scripts/build-menu.zsh", "scripts/follow.py", "scripts/language-preference.jxa",
+             "scripts/build-menu.zsh", "scripts/follow.py", "scripts/language_preference.py",
              "translations/zh-Hans.strings",
              "translations/menu-keys.txt"]
     paths += sorted(str(p.relative_to(root)) for p in (root / "native/entitlements").glob("*.plist"))

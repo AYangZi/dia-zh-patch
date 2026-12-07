@@ -8,7 +8,7 @@ inspector="$2"
 page="$3"
 mode="${4:-check}"
 [[ "$mode" == check || "$mode" == menu ]] || exit 2
-pref=(/usr/bin/osascript -l JavaScript "$root/scripts/language-preference.jxa")
+pref=(python3 "$root/scripts/language_preference.py")
 previous="$("${pref[@]}" read)"
 cleanup() {
   "$inspector" "$app" quit >/dev/null 2>&1 || true

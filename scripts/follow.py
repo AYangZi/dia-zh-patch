@@ -8,6 +8,7 @@ import fcntl
 from pathlib import Path
 
 from compatibility import installed, save, verified
+from language_preference import preference
 
 LABEL = "com.diazhpatch.follow-language"
 SUPPORT = Path.home() / "Library/Application Support/DiaZhPatch/follow"
@@ -16,14 +17,6 @@ APP = Path("/Applications/Dia.app")
 SCRIPT = Path(__file__).resolve()
 LANGUAGES = ["zh-Hans"]
 STATE = SUPPORT / "preference.json"
-
-
-def preference(command, value=None):
-    args = ["/usr/bin/osascript", "-l", "JavaScript", str(SCRIPT.with_name("language-preference.jxa")), command]
-    if command == "write":
-        args.append(json.dumps(value))
-    result = subprocess.check_output(args, text=True).strip()
-    return json.loads(result) if command == "read" else None
 
 
 def active():
