@@ -6,11 +6,8 @@ import select
 import subprocess
 import sys
 import time
-from pathlib import Path
 
-installer, inspector, app = sys.argv[1:]
-test_page = Path(app).parent / "dia-locale-smoke.html"
-test_page.write_text("<title>DiaLocaleSmoke921</title><h1>Offline browser rendering test</h1>")
+installer, inspector, app, test_page = sys.argv[1:]
 master, slave = pty.openpty()
 with subprocess.Popen([installer, "apply"], stdin=slave, stdout=slave, stderr=slave) as child:
     os.close(slave)
