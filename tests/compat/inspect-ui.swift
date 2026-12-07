@@ -67,15 +67,19 @@ func menuTitles() -> [String] {
     guard let menu = value(ui, kAXMenuBarAttribute), CFGetTypeID(menu) == AXUIElementGetTypeID() else { return [] }
     return items(menu as! AXUIElement, kAXChildrenAttribute).compactMap { value($0, kAXTitleAttribute) as? String }
 }
-for _ in 0..<20 {
+for _ in 0..<80 {
     if !menuTitles().isEmpty { break }
     Thread.sleep(forTimeInterval: 0.25)
 }
 let titles = menuTitles()
 print("Observed menu headings (\(mode)): \(titles)")
 if mode != "original" {
-    guard titles.contains("文件") && titles.contains("编辑") else { fail("Expected Chinese menu headings were not visible") }
+    guard titles.contains("文件") && titles.contains("编辑") else {
+        print("Process still running: \(!app.isTerminated); matching browser windows: \(items(ui, kAXWindowsAttribute).count)")
+        fail("Expected Chinese menu headings were not visible")
+    }
 }
+if mode == "menu" { print("PASS: visible Chinese main menu"); exit(0) }
 for _ in 0..<40 {
     if showsPage("DiaLocaleSmoke921") { break }
     Thread.sleep(forTimeInterval: 0.5)

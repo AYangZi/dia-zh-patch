@@ -29,6 +29,10 @@ open -n -a "$DIA_APP_PATH" "$url"
 original_ok=0
 if "$stage/inspect-ui" "$DIA_APP_PATH" original; then original_ok=1; fi
 "$stage/inspect-ui" "$DIA_APP_PATH" quit
+# Separate sign-in prerequisites from language support on the untouched release.
+if ! zsh "$root/tests/compat/native-language.zsh" "$DIA_APP_PATH" "$stage/inspect-ui" "$url" menu; then
+  print '::notice::Official app did not show the expected Chinese menus from its language preference alone.'
+fi
 python3 "$root/tests/compat/check-install.py" "$root/dia-zh.command" "$stage/inspect-ui" "$DIA_APP_PATH" "$url"
 "$root/dia-zh.command" audit
 "$stage/inspect-ui" "$DIA_APP_PATH" quit
