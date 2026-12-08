@@ -50,11 +50,11 @@ def main():
     revision = json.loads(desired)["revision"]
     if not 1 <= len(desired) <= 16384 or type(revision) is not int or not 1 <= revision <= 1_000_000_000:
         raise ValueError("Invalid catalog file")
-    if api(REF, missing=True) is None:
-        api("git/refs", "POST", {"ref": f"refs/heads/{BRANCH}", "sha": source})
-    old = api(f"{CONTENTS}?ref={BRANCH}", missing=True)
-    payload = {"message": f"Publish verified Dia menu catalog revision {revision}",
-               "branch": BRANCH, "content": base64.b64encode(desired).decode()}
+    ref = api(REF, missing=True)
+    if ref is None:
+        ref = api("git/refs", "POST", {"ref": f"refs/heads/{BRANCH}", "sha": source})
+    head = ref["object"]["sha"]
+    old = api(f"{CONTENTS}?ref={head}", missing=True)
     if old is not None:
         commit = latest()
         checked = api(f"{CONTENTS}?ref={commit}")
@@ -66,9 +66,19 @@ def main():
             return
         if revision <= json.loads(old_data)["revision"]:
             raise ValueError("Bump the catalog revision when editing alias data")
-        payload["sha"] = old["sha"]
-    response = api(CONTENTS, "PUT", payload)
-    if latest() != response["commit"]["sha"]:
+    mutation = """
+      mutation ($input: CreateCommitOnBranchInput!) {
+        createCommitOnBranch(input: $input) { commit { oid } }
+      }
+    """
+    variables = {"input": {"branch": {"repositoryNameWithOwner": REPO, "branchName": BRANCH},
+                           "expectedHeadOid": head,
+                           "message": {"headline": f"Publish verified Dia menu catalog revision {revision}"},
+                           "fileChanges": {"additions": [{"path": FILE, "contents": base64.b64encode(desired).decode()}]}}}
+    out = subprocess.check_output(["gh", "api", "graphql", "--input", "-"],
+                                  input=json.dumps({"query": mutation, "variables": variables}).encode())
+    oid = json.loads(out)["data"]["createCommitOnBranch"]["commit"]["oid"]
+    if latest() != oid:
         raise RuntimeError("Published catalog is not the latest verified entry")
     print(f"Published catalog revision {revision}")
 
