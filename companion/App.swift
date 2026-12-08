@@ -14,6 +14,8 @@ final class Companion: NSObject, NSApplicationDelegate {
     private var nextCatalogCheck: TimeInterval = 0
     private static let autoCatalogKey = "AutomaticallyRefreshMenuCatalog"
     private var selected: [Selection] = []
+    private lazy var palette = CommandPalette()
+    private var openPalette: (() -> Void)?
     private var pendingOpen = false
     private var readingMenus = false
     private let reader = DispatchQueue(label: "com.diazhpatch.menu-reader", qos: .userInitiated)
@@ -64,11 +66,24 @@ final class Companion: NSObject, NSApplicationDelegate {
     private func showMenu(_ result: Result<(DiaTarget, [LiveDiaMenus.Visible], MenuRules), Error>, at button: NSStatusBarButton) {
         selected.removeAll(keepingCapacity: true)
         menu.removeAllItems()
+        openPalette = nil
         line("Dia 中文菜单", in: menu)
         switch result {
         case let .success((target, commands, snapshot)):
             if let version = target.version { line("当前 Dia：\(version)", in: menu) }
             line("已匹配 \(commands.count) 项 · 词表第 \(snapshot.catalogRevision) 版", in: menu)
+            let search = item("搜索命令…", #selector(searchCommands), in: menu)
+            search.keyEquivalent = "f"
+            search.keyEquivalentModifierMask = [.command]
+            openPalette = { [weak self] in
+                guard let self else { return }
+                let entries = commands.map { PaletteEntry(command: $0.command,
+                    groupTitle: snapshot.title(for: $0.command.group) ?? $0.command.group,
+                    liveLabel: $0.label, enabled: $0.enabled) }
+                self.palette.show(entries: entries) { [weak self] command in
+                    self?.perform(Selection(target: target, command: command))
+                }
+            }
             for group in MenuRules.groups {
                 let visible = commands.filter { $0.command.group == group.key }
                 guard !visible.isEmpty, let heading = snapshot.title(for: group.key) else { continue }
@@ -124,8 +139,17 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     @objc private func runCommand(_ sender: NSMenuItem) {
-        guard selected.indices.contains(sender.tag), let rules else { return }
-        let selection = selected[sender.tag]
+        guard selected.indices.contains(sender.tag) else { return }
+        perform(selected[sender.tag])
+    }
+
+    @objc private func searchCommands() {
+        let show = openPalette
+        DispatchQueue.main.async { show?() }
+    }
+
+    private func perform(_ selection: Selection) {
+        guard let rules else { return }
         // The action comes only from this click. Re-check the current menu and
         // process identity after the popup closes.
         reader.async {

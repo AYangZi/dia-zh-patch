@@ -31,6 +31,7 @@ jobs:
           python3 tests/compat/test-build.py
           python3 tests/compat/test-match.py
           python3 tests/compat/test-follow.py
+          python3 tests/compat/test-companion-report.py
       - id: pick
         run: |
           python3 scripts/dia-build.py stable > "$RUNNER_TEMP/builds.json"
@@ -107,6 +108,12 @@ jobs:
           PREVIOUS_VERSION: ${{ needs.detect.outputs.previous_version }}
           PREVIOUS_BUILD: ${{ needs.detect.outputs.previous_build }}
         run: /bin/zsh tests/compat/companion-runtime.zsh "$DIA_VERSION" "$DIA_BUILD" "$PREVIOUS_VERSION" "$PREVIOUS_BUILD"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: menu-changes-${{ matrix.os }}
+          path: ${{ runner.temp }}/dia-menu-changes.md
+          if-no-files-found: error
+          retention-days: 30
   publish-menu-catalog:
     needs: [detect, companion]
     if: github.repository == 'AYangZi/dia-zh-patch' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')

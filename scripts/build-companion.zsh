@@ -20,7 +20,7 @@ cp "$root/translations/menu-keys.txt" "$app/Contents/Resources/menu-keys.txt"
 cp "$root/companion/menu-catalog-v1.json" "$app/Contents/Resources/menu-catalog-v1.json"
 /usr/bin/xcrun swiftc -O -target arm64-apple-macos14.0 \
   "$root/companion/MenuRules.swift" "$root/companion/DiaMenus.swift" \
-  "$root/companion/CatalogUpdate.swift" "$root/companion/App.swift" \
+  "$root/companion/CatalogUpdate.swift" "$root/companion/CommandPalette.swift" "$root/companion/App.swift" \
   -o "$app/Contents/MacOS/DiaZhCompanion"
 /usr/bin/codesign --sign - --timestamp=none "$app"
 /usr/bin/codesign --verify --strict "$app"

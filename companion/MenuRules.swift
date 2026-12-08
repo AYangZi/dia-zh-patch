@@ -130,6 +130,15 @@ struct MenuRules {
         return value == canonical(key) || value == canonical(title)
     }
 
+    // Return catalog-owned text only, never an arbitrary string from an application.
+    func knownLabel(_ label: String, for command: MenuCommand) -> String? {
+        let normalized = canonical(label)
+        if normalized == canonical(command.key) { return command.key }
+        if normalized == canonical(command.title) { return command.title }
+        if aliasLabels[command.group]?[normalized] == command.key { return normalized }
+        return nil
+    }
+
     func needsShortcut(group: String, label: String) -> Bool {
         aliasLabels[group]?[canonical(label)] != nil
     }

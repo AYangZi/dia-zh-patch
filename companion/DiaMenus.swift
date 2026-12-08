@@ -83,7 +83,14 @@ struct LiveDiaMenus {
     struct Visible {
         let command: MenuCommand
         let enabled: Bool
+        let label: String
     }
+
+    struct Snapshot {
+        let commands: [Visible]
+        let readGroups: [String]
+    }
+
     let rules: MenuRules
 
     private func attribute(_ item: AXUIElement, _ key: String, until: TimeInterval) throws -> CFTypeRef? {
@@ -128,29 +135,34 @@ struct LiveDiaMenus {
         return raw as! AXUIElement
     }
 
-    private func nodes(_ group: String, roots: [(AXUIElement, String)], until: TimeInterval) -> [(AXUIElement, MenuCommand)] {
-        guard ProcessInfo.processInfo.systemUptime < until else { return [] }
-        let roots = roots.filter { rules.matches($0.1, key: group) }
-        guard roots.count == 1, let root = roots.first,
+    private func nodes(_ group: String, roots: [(AXUIElement, String)], until: TimeInterval)
+        -> [(AXUIElement, MenuCommand, String)]? {
+        guard ProcessInfo.processInfo.systemUptime < until else { return nil }
+        let matching = roots.filter { rules.matches($0.1, key: group) }
+        guard matching.count == 1, let root = matching.first,
               let menu = children(root.0, max: 2).first(where: {
                   value($0, kAXRoleAttribute, until: until) as? String == kAXMenuRole
-              })
-        else { return [] }
+              }) else { return nil }
         var count: CFIndex = 0
         guard AXUIElementGetAttributeValueCount(menu, kAXChildrenAttribute as CFString, &count) == .success,
-              count > 0, count <= 48 else { return [] }
+              (0...48).contains(count) else { return nil }
+        if count == 0 { return [] }
         let leaves = children(menu, max: count)
-        guard leaves.count == count else { return [] }
+        guard leaves.count == count else { return nil }
         guard let labels = try? leaves.map({ node in
             let title = try self.attribute(node, kAXTitleAttribute, until: until) as? String ?? ""
             let shortcut = rules.needsShortcut(group: group, label: title) ? self.shortcut(node, until: until) : nil
             return MenuLabel(title: title, shortcut: shortcut)
-        }) else { return [] }
-        return rules.uniqueCommands(group: group, labels: labels).compactMap { i, command in
-            let leaf = leaves[i]
-            guard value(leaf, kAXRoleAttribute, until: until) as? String == kAXMenuItemRole else { return nil }
-            return (leaf, command)
+        }) else { return nil }
+        var result: [(AXUIElement, MenuCommand, String)] = []
+        for (index, command) in rules.uniqueCommands(group: group, labels: labels) {
+            let leaf = leaves[index]
+            guard let role = value(leaf, kAXRoleAttribute, until: until) as? String else { return nil }
+            if role == kAXMenuItemRole, let label = rules.knownLabel(labels[index].title, for: command) {
+                result.append((leaf, command, label))
+            }
         }
+        return ProcessInfo.processInfo.systemUptime < until ? result : nil
     }
 
     private func roots(_ target: DiaTarget, until: TimeInterval) throws -> [(AXUIElement, String)] {
@@ -167,22 +179,26 @@ struct LiveDiaMenus {
         return roots
     }
 
-    func visible(_ target: DiaTarget) throws -> [Visible] {
-        let until = ProcessInfo.processInfo.systemUptime + 3
+    func snapshot(_ target: DiaTarget, budget: TimeInterval = 3) throws -> Snapshot {
+        let until = ProcessInfo.processInfo.systemUptime + budget
         let roots = try roots(target, until: until)
-        let result = MenuRules.groups.flatMap { group in
-            nodes(group.key, roots: roots, until: until).map {
-                Visible(command: $0.1, enabled: enabled($0.0, until: until))
-            }
+        var commands: [Visible] = []
+        var groups: [String] = []
+        for group in MenuRules.groups {
+            guard let entries = nodes(group.key, roots: roots, until: until) else { continue }
+            groups.append(group.key)
+            commands += entries.map { Visible(command: $0.1, enabled: enabled($0.0, until: until), label: $0.2) }
         }
-        guard !result.isEmpty else { throw DiaMenuError.noCommands }
-        return result
+        guard !commands.isEmpty else { throw DiaMenuError.noCommands }
+        return Snapshot(commands: commands, readGroups: groups)
     }
+
+    func visible(_ target: DiaTarget) throws -> [Visible] { try snapshot(target).commands }
 
     func perform(_ target: DiaTarget, command: MenuCommand) throws {
         let until = ProcessInfo.processInfo.systemUptime + 3
         let roots = try roots(target, until: until)
-        guard let item = nodes(command.group, roots: roots, until: until).first(where: { $0.1 == command })?.0,
+        guard let item = nodes(command.group, roots: roots, until: until)?.first(where: { $0.1 == command })?.0,
               enabled(item, until: until) else { throw DiaMenuError.changed }
         var pid: pid_t = 0
         var actions: CFArray?
