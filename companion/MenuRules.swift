@@ -71,8 +71,9 @@ struct MenuRules {
         translations = strings
         whitelist = Set(try String(contentsOf: directory.appendingPathComponent("menu-keys.txt"),
                                    encoding: .utf8).split(whereSeparator: \.isNewline).map(String.init))
-        if FileManager.default.fileExists(atPath: directory.appendingPathComponent(MenuAliasCatalog.fileName).path) {
-            self = try withCatalog(Self.catalogData(at: directory.appendingPathComponent(MenuAliasCatalog.fileName)))
+        let catalogURL = directory.appendingPathComponent(MenuAliasCatalog.fileName)
+        if FileManager.default.fileExists(atPath: catalogURL.path) {
+            try installCatalog(Self.catalogData(at: catalogURL))
         }
     }
 
@@ -85,6 +86,12 @@ struct MenuRules {
     }
 
     func withCatalog(_ data: Data) throws -> MenuRules {
+        var rules = self
+        try rules.installCatalog(data)
+        return rules
+    }
+
+    private mutating func installCatalog(_ data: Data) throws {
         func invalid() -> CocoaError { CocoaError(.fileReadCorruptFile) }
         guard data.count <= MenuAliasCatalog.byteLimit else { throw invalid() }
         let catalog = try JSONDecoder().decode(MenuAliasCatalog.self, from: data)
@@ -104,10 +111,8 @@ struct MenuRules {
                   table[alias.group]?[label] == nil else { throw invalid() }
             table[alias.group, default: [:]][label] = alias.command
         }
-        var rules = self
-        rules.catalogRevision = catalog.revision
-        rules.aliasLabels = table
-        return rules
+        catalogRevision = catalog.revision
+        aliasLabels = table
     }
 
     private func canonical(_ title: String) -> String {
