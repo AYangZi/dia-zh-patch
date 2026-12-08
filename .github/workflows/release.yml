@@ -7,10 +7,14 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
+  compatibility:
+    uses: ./.github/workflows/compatibility.yml
   prerelease:
-    runs-on: macos-14
+    needs: compatibility
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,4 +36,4 @@ jobs:
             dist/*.zip dist/*.zip.sha256 \
             --prerelease \
             --title "$GITHUB_REF_NAME" \
-            --notes "预发布版。完整模式仅验证 Dia 1.41.1 (Build 84131)；其他结构兼容版本自动使用核心模式。"
+            --generate-notes

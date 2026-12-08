@@ -1,0 +1,161 @@
+name: Dia build compatibility
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: dia-build-and-language-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+      build: ${{ steps.pick.outputs.build }}
+      previous_version: ${{ steps.pick.outputs.previous_version }}
+      previous_build: ${{ steps.pick.outputs.previous_build }}
+      existing: ${{ steps.previous.outputs.cache-hit }}
+      key: ${{ steps.identity.outputs.key }}
+      companion_existing: ${{ steps.previous_companion.outputs.cache-hit }}
+      companion_key: ${{ steps.identity.outputs.companion_key }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 tests/compat/test-build.py
+          python3 tests/compat/test-match.py
+          python3 tests/compat/test-follow.py
+          python3 tests/compat/test-companion-report.py
+      - id: pick
+        run: |
+          python3 scripts/dia-build.py stable > "$RUNNER_TEMP/builds.json"
+          jq -r '"version=" + .[0].version, "build=" + .[0].build,
+                 "previous_version=" + (.[1].version // ""), "previous_build=" + (.[1].build // "")' \
+            "$RUNNER_TEMP/builds.json" >> "$GITHUB_OUTPUT"
+      - id: identity
+        env:
+          TARGET: ${{ steps.pick.outputs.build }}
+          PREVIOUS: ${{ steps.pick.outputs.previous_build }}
+          INPUTS: ${{ hashFiles('dia-zh.command', 'native/**', 'companion/**', 'scripts/**', 'translations/**', 'manifests/**', 'tests/**', '.github/workflows/compatibility.yml') }}
+          MENU_INPUTS: ${{ hashFiles('companion/**', 'scripts/build-companion.zsh', 'scripts/dia-build.py', 'scripts/publish-menu-catalog.py', 'translations/**', 'tests/compat/*companion*', 'tests/compat/inspect-ui.swift', '.github/workflows/compatibility.yml') }}
+        run: |
+          echo "key=dia-verified-v2-$PREVIOUS-$TARGET-$INPUTS" >> "$GITHUB_OUTPUT"
+          echo "companion_key=dia-menu-verified-v1-$PREVIOUS-$TARGET-$MENU_INPUTS" >> "$GITHUB_OUTPUT"
+      - id: previous
+        if: github.event_name == 'schedule'
+        uses: actions/cache/restore@v4
+        with:
+          path: .compat-marker
+          key: ${{ steps.identity.outputs.key }}
+          lookup-only: true
+      - id: previous_companion
+        if: github.event_name == 'schedule'
+        uses: actions/cache/restore@v4
+        with:
+          path: .companion-marker
+          key: ${{ steps.identity.outputs.companion_key }}
+          lookup-only: true
+  acceptance:
+    if: needs.detect.outputs.existing != 'true'
+    needs: detect
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: ./tests/run-tests.zsh
+      - name: Validate official bundle, visible Chinese UI and same-build restore
+        env:
+          DIA_VERSION: ${{ needs.detect.outputs.version }}
+          DIA_BUILD: ${{ needs.detect.outputs.build }}
+        run: zsh tests/compat/dia-1601.zsh "$DIA_VERSION" "$DIA_BUILD"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-${{ matrix.os }}
+          path: ${{ runner.temp }}/dia-catalog/records/*.json
+          if-no-files-found: error
+  companion:
+    if: needs.detect.outputs.companion_existing != 'true'
+    needs: detect
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Use the same companion on the previous and current stable builds
+        env:
+          DIA_VERSION: ${{ needs.detect.outputs.version }}
+          DIA_BUILD: ${{ needs.detect.outputs.build }}
+          PREVIOUS_VERSION: ${{ needs.detect.outputs.previous_version }}
+          PREVIOUS_BUILD: ${{ needs.detect.outputs.previous_build }}
+        run: /bin/zsh tests/compat/companion-runtime.zsh "$DIA_VERSION" "$DIA_BUILD" "$PREVIOUS_VERSION" "$PREVIOUS_BUILD"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: menu-changes-${{ matrix.os }}
+          path: ${{ runner.temp }}/dia-menu-changes.md
+          if-no-files-found: error
+          retention-days: 30
+  publish-menu-catalog:
+    needs: [detect, companion]
+    if: github.repository == 'AYangZi/dia-zh-patch' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish tested alias data to the companion catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish-menu-catalog.py
+      - run: touch .companion-marker
+      - uses: actions/cache/save@v4
+        with:
+          path: .companion-marker
+          key: ${{ needs.detect.outputs.companion_key }}
+  publish-records:
+    needs: [detect, acceptance, companion]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: acceptance-*
+          path: ${{ runner.temp }}/accepted
+      - name: Save GitHub-signed data records
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIA_VERSION: ${{ needs.detect.outputs.version }}
+          DIA_BUILD: ${{ needs.detect.outputs.build }}
+        run: python3 scripts/publish-compatibility.py
+      - run: touch .compat-marker
+      - uses: actions/cache/save@v4
+        with:
+          path: .compat-marker
+          key: ${{ needs.detect.outputs.key }}

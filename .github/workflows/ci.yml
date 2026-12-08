@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   validate:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,7 +18,34 @@ jobs:
           node-version: 20
       - name: Static, plist, menu and signing tests
         run: ./tests/run-tests.zsh
+      - name: Round-trip the scoped language preference on a clean desktop
+        run: |
+          python3 - <<'PYTHON'
+          import sys
+          sys.path.insert(0, "scripts")
+          from language_preference import preference
+          old = preference("read")
+          try:
+              preference("write", ["zh-Hans"])
+              assert preference("read") == ["zh-Hans"]
+          finally:
+              preference("write", old)
+          PYTHON
+      - name: Build and check the standalone menu companion
+        run: |
+          /bin/zsh scripts/build-companion.zsh "$RUNNER_TEMP/Dia中文菜单.app"
+          xcrun swiftc -target arm64-apple-macos14.0 companion/MenuRules.swift tests/compat/companion-rules.swift -o "$RUNNER_TEMP/companion-rules"
+          "$RUNNER_TEMP/companion-rules" "$RUNNER_TEMP/Dia中文菜单.app/Contents/Resources"
+          codesign --verify --strict "$RUNNER_TEMP/Dia中文菜单.app"
       - name: Confirm arm64 release library
         run: |
           ./scripts/build-menu.zsh /tmp/DiaZhMenu.dylib
           file /tmp/DiaZhMenu.dylib | grep -q arm64
+      - name: Package the menu preview for Apple Silicon
+        run: /usr/bin/ditto -c -k --keepParent "$RUNNER_TEMP/Dia中文菜单.app" "$RUNNER_TEMP/Dia-Chinese-Menu-macos-arm64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dia-chinese-menu-preview
+          path: ${{ runner.temp }}/Dia-Chinese-Menu-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 14
