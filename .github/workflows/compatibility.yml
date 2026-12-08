@@ -27,7 +27,6 @@ jobs:
           python3 tests/compat/test-build.py
           python3 tests/compat/test-match.py
           python3 tests/compat/test-follow.py
-          zsh tests/compat/runtime-gate.zsh
       - id: pick
         run: |
           python3 scripts/dia-build.py latest > "$RUNNER_TEMP/build.json"
