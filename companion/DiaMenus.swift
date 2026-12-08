@@ -110,6 +110,14 @@ struct LiveDiaMenus {
         value(item, kAXEnabledAttribute, until: until) as? Bool == true
     }
 
+    private func shortcut(_ item: AXUIElement, until: TimeInterval) -> MenuShortcut? {
+        guard let key = value(item, kAXMenuItemCmdCharAttribute, until: until) as? String,
+              key.utf8.count == 1,
+              let modifiers = value(item, kAXMenuItemCmdModifiersAttribute, until: until) as? Int
+        else { return nil }
+        return MenuShortcut(key: key.lowercased(), modifiers: modifiers)
+    }
+
     private func menuBar(_ target: DiaTarget, until: TimeInterval) throws -> AXUIElement {
         try target.verify()
         guard AXIsProcessTrusted() else { throw DiaMenuError.permission }
@@ -133,8 +141,10 @@ struct LiveDiaMenus {
               count > 0, count <= 48 else { return [] }
         let leaves = children(menu, max: count)
         guard leaves.count == count else { return [] }
-        guard let labels = try? leaves.map({
-            try self.attribute($0, kAXTitleAttribute, until: until) as? String ?? ""
+        guard let labels = try? leaves.map({ node in
+            let title = try self.attribute(node, kAXTitleAttribute, until: until) as? String ?? ""
+            let shortcut = rules.needsShortcut(group: group, label: title) ? self.shortcut(node, until: until) : nil
+            return MenuLabel(title: title, shortcut: shortcut)
         }) else { return [] }
         return rules.uniqueCommands(group: group, labels: labels).compactMap { i, command in
             let leaf = leaves[i]

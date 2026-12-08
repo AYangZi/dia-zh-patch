@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "aliases": [
+    { "group": "Dia", "command": "Settings…", "label": "Preferences…" },
+    { "group": "File", "command": "New Incognito Window", "label": "New Private Window" },
+    { "group": "Edit", "command": "Find…", "label": "Find in Page…" },
+    { "group": "View", "command": "Refresh", "label": "Reload" },
+    { "group": "View", "command": "Refresh", "label": "Reload This Page" }
+  ]
+}

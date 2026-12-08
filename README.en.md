@@ -43,6 +43,8 @@ signing details, recovery, and development instructions.
 
 Runtime acceptance includes visible Chinese menus, a local page, the context menu, tab switching and restoration. The optional follower checks signed records and uses a per-app macOS language preference only on a verified official build. A core-only result never activates this preference. Run `./dia-zh.command match`, `follow-on` or `follow-off`.
 
+The companion menu bar app is independent of native localization. It matches the current official Dia menu each time it opens. Renamed commands require a matching group, label and shortcut. It can refresh validated alias data in the background without reinstalling the app; offline or rejected updates leave the last usable catalog in place. The menu companion leaves settings, sidebar and Chat in Dia's own language.
+
 On macOS 15 and 26, the stock Dia 1.60.1 menu stayed in English after the
 per-app language preference was applied. The native UI patch did not pass
 acceptance; same-build restoration did.

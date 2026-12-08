@@ -41,3 +41,11 @@ jobs:
         run: |
           ./scripts/build-menu.zsh /tmp/DiaZhMenu.dylib
           file /tmp/DiaZhMenu.dylib | grep -q arm64
+      - name: Package the menu preview for Apple Silicon
+        run: /usr/bin/ditto -c -k --keepParent "$RUNNER_TEMP/Dia中文菜单.app" "$RUNNER_TEMP/Dia-Chinese-Menu-macos-arm64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dia-chinese-menu-preview
+          path: ${{ runner.temp }}/Dia-Chinese-Menu-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 14

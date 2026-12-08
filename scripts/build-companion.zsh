@@ -17,8 +17,10 @@ cp "$root/companion/Info.plist" "$app/Contents/Info.plist"
 /usr/bin/plutil -lint "$app/Contents/Info.plist"
 /usr/bin/plutil -convert binary1 -o "$app/Contents/Resources/zh-Hans.strings" "$root/translations/zh-Hans.strings"
 cp "$root/translations/menu-keys.txt" "$app/Contents/Resources/menu-keys.txt"
+cp "$root/companion/menu-catalog-v1.json" "$app/Contents/Resources/menu-catalog-v1.json"
 /usr/bin/xcrun swiftc -O -target arm64-apple-macos14.0 \
-  "$root/companion/MenuRules.swift" "$root/companion/DiaMenus.swift" "$root/companion/App.swift" \
+  "$root/companion/MenuRules.swift" "$root/companion/DiaMenus.swift" \
+  "$root/companion/CatalogUpdate.swift" "$root/companion/App.swift" \
   -o "$app/Contents/MacOS/DiaZhCompanion"
 /usr/bin/codesign --sign - --timestamp=none "$app"
 /usr/bin/codesign --verify --strict "$app"

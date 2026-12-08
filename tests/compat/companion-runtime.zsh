@@ -33,6 +33,11 @@ test_version() {
   rm -rf -- "$app"
 }
 /bin/zsh "$root/scripts/build-companion.zsh" "$companion"
+xcrun swiftc "$root/companion/MenuRules.swift" "$root/tests/compat/companion-rules.swift" -o "$stage/companion-rules"
+xcrun swiftc "$root/companion/MenuRules.swift" "$root/companion/CatalogUpdate.swift" \
+  "$root/tests/compat/companion-catalog.swift" -o "$stage/companion-catalog-test"
+"$stage/companion-rules" "$companion/Contents/Resources"
+"$stage/companion-catalog-test" "$companion/Contents/Resources"
 xcrun swiftc "$root/tests/compat/inspect-ui.swift" -o "$stage/inspect"
 xcrun swiftc "$root/companion/MenuRules.swift" "$root/companion/DiaMenus.swift" \
   "$root/tests/compat/probe-companion.swift" -o "$stage/probe"

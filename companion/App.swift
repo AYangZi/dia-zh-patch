@@ -7,7 +7,12 @@ import ServiceManagement
 final class Companion: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let menu = NSMenu()
-    private var menus: LiveDiaMenus?
+    private var rules: MenuRules?
+    private let catalogCache = MenuCatalogCache.user
+    private var catalogTask: Task<Void, Never>?
+    private var catalogTimer: Timer?
+    private var nextCatalogCheck: TimeInterval = 0
+    private static let autoCatalogKey = "AutomaticallyRefreshMenuCatalog"
     private var selected: [Selection] = []
     private var pendingOpen = false
     private var readingMenus = false
@@ -27,8 +32,9 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if let url = Bundle.main.resourceURL, let rules = try? MenuRules(directory: url) {
-            menus = LiveDiaMenus(rules: rules)
+        UserDefaults.standard.register(defaults: [Self.autoCatalogKey: true])
+        if let url = Bundle.main.resourceURL, let bundled = try? MenuRules(directory: url) {
+            rules = catalogCache.load(over: bundled)
         }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "Dia 中文"
@@ -36,6 +42,10 @@ final class Companion: NSObject, NSApplicationDelegate {
         statusItem.button?.target = self
         statusItem.button?.action = #selector(openMenu(_:))
         menu.autoenablesItems = false
+        catalogTimer = Timer.scheduledTimer(timeInterval: 15 * 60, target: self,
+                                            selector: #selector(checkCatalogTimer(_:)), userInfo: nil, repeats: true)
+        catalogTimer?.tolerance = 60
+        checkCatalogIfDue()
     }
 
     private func line(_ title: String, in menu: NSMenu) {
@@ -51,16 +61,17 @@ final class Companion: NSObject, NSApplicationDelegate {
         return item
     }
 
-    private func showMenu(_ result: Result<(DiaTarget, [LiveDiaMenus.Visible]), Error>, at button: NSStatusBarButton) {
+    private func showMenu(_ result: Result<(DiaTarget, [LiveDiaMenus.Visible], MenuRules), Error>, at button: NSStatusBarButton) {
         selected.removeAll(keepingCapacity: true)
         menu.removeAllItems()
         line("Dia 中文菜单", in: menu)
         switch result {
-        case let .success((target, commands)):
+        case let .success((target, commands, snapshot)):
             if let version = target.version { line("当前 Dia：\(version)", in: menu) }
+            line("已匹配 \(commands.count) 项 · 词表第 \(snapshot.catalogRevision) 版", in: menu)
             for group in MenuRules.groups {
                 let visible = commands.filter { $0.command.group == group.key }
-                guard !visible.isEmpty, let heading = menus?.rules.title(for: group.key) else { continue }
+                guard !visible.isEmpty, let heading = snapshot.title(for: group.key) else { continue }
                 let submenu = NSMenu(title: heading)
                 submenu.autoenablesItems = false
                 let section = NSMenuItem(title: heading, action: nil, keyEquivalent: "")
@@ -81,6 +92,8 @@ final class Companion: NSObject, NSApplicationDelegate {
         }
         menu.addItem(.separator())
         _ = item("打开官方 Dia", #selector(openBrowser), in: menu)
+        let catalog = item("自动更新菜单词表", #selector(toggleCatalogUpdates), in: menu)
+        catalog.state = automaticallyUpdatesCatalog ? .on : .off
         let status = SMAppService.mainApp.status
         let login = item("登录 Mac 后自动打开中文菜单", #selector(toggleLogin), in: menu)
         login.state = status == .enabled ? .on : .off
@@ -94,13 +107,14 @@ final class Companion: NSObject, NSApplicationDelegate {
 
     @objc private func openMenu(_ button: NSStatusBarButton) {
         guard !readingMenus else { return }
-        guard let menus else { showMenu(.failure(CocoaError(.fileReadCorruptFile)), at: button); return }
+        checkCatalogIfDue()
+        guard let rules else { showMenu(.failure(CocoaError(.fileReadCorruptFile)), at: button); return }
         guard AXIsProcessTrusted() else { showMenu(.failure(DiaMenuError.permission), at: button); return }
         guard let target = DiaTarget.current() else { showMenu(.failure(DiaMenuError.noBrowser), at: button); return }
         readingMenus = true
         button.title = "Dia 中文…"
         reader.async {
-            let result = Result { (target, try menus.visible(target)) }
+            let result = Result { (target, try LiveDiaMenus(rules: rules).visible(target), rules) }
             DispatchQueue.main.async {
                 self.readingMenus = false
                 button.title = "Dia 中文"
@@ -110,13 +124,13 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     @objc private func runCommand(_ sender: NSMenuItem) {
-        guard selected.indices.contains(sender.tag), let menus else { return }
+        guard selected.indices.contains(sender.tag), let rules else { return }
         let selection = selected[sender.tag]
         // The action comes only from this click. Re-check the current menu and
         // process identity after the popup closes.
         reader.async {
             do {
-                try menus.perform(selection.target, command: selection.command)
+                try LiveDiaMenus(rules: rules).perform(selection.target, command: selection.command)
             } catch { DispatchQueue.main.async { self.report(error) } }
         }
     }
@@ -124,6 +138,33 @@ final class Companion: NSObject, NSApplicationDelegate {
     @objc private func requestAccess() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
+    }
+
+    private var automaticallyUpdatesCatalog: Bool { UserDefaults.standard.bool(forKey: Self.autoCatalogKey) }
+
+    @objc private func checkCatalogTimer(_ timer: Timer) { checkCatalogIfDue() }
+
+    private func checkCatalogIfDue() {
+        guard rules != nil, automaticallyUpdatesCatalog, catalogTask == nil,
+              ProcessInfo.processInfo.systemUptime >= nextCatalogCheck else { return }
+        catalogTask = Task {
+            defer { catalogTask = nil }
+            // A failed request retries later. Local rules remain usable throughout.
+            nextCatalogCheck = ProcessInfo.processInfo.systemUptime + 60 * 60
+            do {
+                let data = try await MenuCatalogFeed.download()
+                guard !Task.isCancelled, automaticallyUpdatesCatalog, let current = rules else { return }
+                if let updated = try catalogCache.accept(data, over: current) { rules = updated }
+                nextCatalogCheck = ProcessInfo.processInfo.systemUptime + 6 * 60 * 60
+            } catch { }
+        }
+    }
+
+    @objc private func toggleCatalogUpdates() {
+        let enable = !automaticallyUpdatesCatalog
+        UserDefaults.standard.set(enable, forKey: Self.autoCatalogKey)
+        nextCatalogCheck = 0
+        if enable { checkCatalogIfDue() } else { catalogTask?.cancel() }
     }
 
     @objc private func openBrowser() {
