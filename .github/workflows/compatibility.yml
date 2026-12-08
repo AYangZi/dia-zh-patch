@@ -17,6 +17,8 @@ jobs:
     outputs:
       version: ${{ steps.pick.outputs.version }}
       build: ${{ steps.pick.outputs.build }}
+      previous_version: ${{ steps.pick.outputs.previous_version }}
+      previous_build: ${{ steps.pick.outputs.previous_build }}
       existing: ${{ steps.previous.outputs.cache-hit }}
       key: ${{ steps.identity.outputs.key }}
     steps:
@@ -29,13 +31,16 @@ jobs:
           python3 tests/compat/test-follow.py
       - id: pick
         run: |
-          python3 scripts/dia-build.py latest > "$RUNNER_TEMP/build.json"
-          jq -r '"version=" + .version, "build=" + .build' "$RUNNER_TEMP/build.json" >> "$GITHUB_OUTPUT"
+          python3 scripts/dia-build.py stable > "$RUNNER_TEMP/builds.json"
+          jq -r '"version=" + .[0].version, "build=" + .[0].build,
+                 "previous_version=" + (.[1].version // ""), "previous_build=" + (.[1].build // "")' \
+            "$RUNNER_TEMP/builds.json" >> "$GITHUB_OUTPUT"
       - id: identity
         env:
           TARGET: ${{ steps.pick.outputs.build }}
+          PREVIOUS: ${{ steps.pick.outputs.previous_build }}
           INPUTS: ${{ hashFiles('dia-zh.command', 'native/**', 'companion/**', 'scripts/**', 'translations/**', 'manifests/**', 'tests/**', '.github/workflows/compatibility.yml') }}
-        run: echo "key=dia-verified-v1-$TARGET-$INPUTS" >> "$GITHUB_OUTPUT"
+        run: echo "key=dia-verified-v2-$PREVIOUS-$TARGET-$INPUTS" >> "$GITHUB_OUTPUT"
       - id: previous
         if: github.event_name == 'schedule'
         uses: actions/cache/restore@v4
@@ -78,16 +83,18 @@ jobs:
       matrix:
         os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Open About Dia via a matched Chinese companion command
+      - name: Use the same companion on the previous and current stable builds
         env:
           DIA_VERSION: ${{ needs.detect.outputs.version }}
           DIA_BUILD: ${{ needs.detect.outputs.build }}
-        run: /bin/zsh tests/compat/companion-runtime.zsh "$DIA_VERSION" "$DIA_BUILD"
+          PREVIOUS_VERSION: ${{ needs.detect.outputs.previous_version }}
+          PREVIOUS_BUILD: ${{ needs.detect.outputs.previous_build }}
+        run: /bin/zsh tests/compat/companion-runtime.zsh "$DIA_VERSION" "$DIA_BUILD" "$PREVIOUS_VERSION" "$PREVIOUS_BUILD"
   publish-records:
     needs: [detect, acceptance, companion]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')

@@ -33,7 +33,9 @@ macOS 14 或更高版本。
 
 供测试：在 Apple Silicon Mac 用 Xcode Command Line Tools 运行
 `./scripts/build-companion.zsh`，输出为 `dist/Dia中文菜单.app`。首次使用前将它移到固定位置。
-GitHub 的 Mac 验收会测试用「关于 Dia」打开原版窗口并重新核对官方签名；构建成功不是运行验收。
+GitHub 的 Mac 验收会用同一个工具分别操作上一稳定版和最新版。每次通过「关于 Dia」
+打开对应的原版窗口，再核对浏览器的官方签名和工具的哈希。该检查不等同于运行 Dia 的
+更新器，也不表示浏览器内部界面已经汉化。
 
 已登录 Dia 的 Apple Silicon Mac 可在仓库根目录执行 `./tests/compat/local-acceptance.command`。它校验已安装的官方 1.60.1，在临时副本中完成网页、中文菜单及回滚对照。终端会说明使用哪份登录资料，检查结果留在本机。
 

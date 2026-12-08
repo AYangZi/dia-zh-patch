@@ -6,8 +6,10 @@ import Foundation
 struct ProbeCompanion {
     @MainActor
     static func main() throws {
-        guard CommandLine.arguments.count == 2 else { throw DiaMenuError.noBrowser }
+        guard CommandLine.arguments.count == 5 else { throw DiaMenuError.noBrowser }
         let url = URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath()
+        let expected = URL(fileURLWithPath: CommandLine.arguments[2]).resolvingSymlinksInPath()
+        let version = "\(CommandLine.arguments[3])（\(CommandLine.arguments[4])）"
         let resources = Bundle(url: url)?.resourceURL
         guard let resources else { throw CocoaError(.fileReadNoSuchFile) }
         guard AXIsProcessTrusted() else { throw DiaMenuError.permission }
@@ -16,7 +18,8 @@ struct ProbeCompanion {
         var examined: DiaTarget?
         var about: LiveDiaMenus.Visible?
         for _ in 0..<40 {
-            if let target = DiaTarget.current(),
+            if let target = DiaTarget.current(), target.bundle.path == expected.path,
+               target.version == version,
                let entries = try? menus.visible(target),
                let command = entries.first(where: { $0.command.key == "About Dia" && $0.enabled }) {
                 examined = target
@@ -39,7 +42,7 @@ struct ProbeCompanion {
         try menus.perform(target, command: about.command)
         for _ in 0..<40 {
             if windowCount() > before {
-                print("PASS: matched the Chinese companion label and opened About Dia in the official browser")
+                print("PASS: matched the Chinese companion label and opened About Dia in official Dia \(version)")
                 return
             }
             Thread.sleep(forTimeInterval: 0.25)

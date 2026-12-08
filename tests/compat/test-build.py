@@ -33,6 +33,14 @@ class OfficialBuildTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             builds.feed_build(feed(item("1.60.1", "92169", key="111")))
 
+    def test_only_distinct_stable_builds_are_selected_for_upgrade(self):
+        newest = item("1.60.1", "92169")
+        records = builds.feed_builds(feed(newest, item("1.59.0", "91664"), newest,
+                                         item("1.60.2", "92400", channel="beta")))
+        self.assertEqual([r["build"] for r in records], ["92169", "91664"])
+        with self.assertRaisesRegex(ValueError, "reused"):
+            builds.feed_builds(feed(newest, item("1.60.2", "92169")))
+
     def test_reject_unknown_feed(self):
         with self.assertRaises(ValueError):
             builds.feed_build(feed())

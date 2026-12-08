@@ -19,8 +19,8 @@ LOCALES = APP + "Frameworks/ArcCore.framework/Versions/A/Resources/"
 BASELINE = ("1.60.1", "92169", "7c185419f0d7e15d0998632ae482b4a27abda21350d901e867e1971b085e800c")
 
 
-def feed_build(data):
-    records = []
+def feed_builds(data):
+    records = {}
     for item in ET.fromstring(data).findall("./channel/item"):
         enclosure = item.find("enclosure")
         if enclosure is None:
@@ -32,11 +32,17 @@ def feed_build(data):
         version, build = match.groups()
         if enclosure.get(SPARKLE + "version") != build:
             raise ValueError("Conflicting official build identifiers")
-        records.append((int(build), version, build, url))
+        record = dict(version=version, build=build, url=url)
+        if int(build) in records and records[int(build)] != record:
+            raise ValueError("Official feed reused a build number")
+        records[int(build)] = record
     if not records:
         raise ValueError("Official stable feed contains no valid builds")
-    _, version, build, url = max(records)
-    return dict(version=version, build=build, url=url)
+    return [records[build] for build in sorted(records, reverse=True)]
+
+
+def feed_build(data):
+    return feed_builds(data)[0]
 
 
 def inspect_archive(archive, version, build, *, require_locales=True):
@@ -65,18 +71,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("latest")
+    commands.add_parser("stable")
     inspect = commands.add_parser("inspect")
     inspect.add_argument("archive", type=Path)
     inspect.add_argument("version")
     inspect.add_argument("build")
     inspect.add_argument("--identity-only", action="store_true")
     args = parser.parse_args()
-    if args.command == "latest":
-        data = subprocess.check_output(["curl", "--fail", "--silent", "--show-error",
+    if args.command in ("latest", "stable"):
+        data = subprocess.check_output(["curl", "--disable", "--fail", "--silent", "--show-error",
                                         "--max-time", "30", "--max-filesize", "2000000", FEED])
         if len(data) > 2_000_000:
             raise ValueError("Unexpectedly large feed")
-        record = feed_build(data)
+        record = feed_build(data) if args.command == "latest" else feed_builds(data)[:2]
     else:
         record = inspect_archive(args.archive, args.version, args.build, require_locales=not args.identity_only)
     print(json.dumps(record, separators=(",", ":")))
