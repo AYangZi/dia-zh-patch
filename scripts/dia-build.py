@@ -39,15 +39,16 @@ def feed_build(data):
     return dict(version=version, build=build, url=url)
 
 
-def inspect_archive(archive, version, build):
+def inspect_archive(archive, version, build, *, require_locales=True):
     with zipfile.ZipFile(archive) as bundle:
         info = plistlib.loads(bundle.read(APP + "Info.plist"))
         if (info.get("CFBundleIdentifier"), info.get("CFBundleShortVersionString"),
             info.get("CFBundleVersion")) != ("company.thebrowser.dia", version, build):
             raise ValueError("Official bundle identity does not match the expected build")
-        for lang in ("zh_CN", "en"):
-            if bundle.getinfo(LOCALES + lang + ".lproj/locale.pak").file_size < 500000:
-                raise ValueError("Missing or incomplete Chromium language resources")
+        if require_locales:
+            for lang in ("zh_CN", "en"):
+                if bundle.getinfo(LOCALES + lang + ".lproj/locale.pak").file_size < 500000:
+                    raise ValueError("Missing or incomplete Chromium language resources")
         if bundle.getinfo(APP + "MacOS/Dia").file_size <= 0:
             raise ValueError("No Dia executable")
     digest = hashlib.sha256()
@@ -57,7 +58,7 @@ def inspect_archive(archive, version, build):
     if (version, build) == BASELINE[:2] and digest.hexdigest() != BASELINE[2]:
         raise ValueError("Unexpected checksum for 1.60.1 (92169)")
     return dict(version=version, build=build, archiveSHA256=digest.hexdigest(),
-                result="resources-present", runtimeVerified=False)
+                result="resources-present" if require_locales else "identity-only", runtimeVerified=False)
 
 
 def main():
@@ -68,6 +69,7 @@ def main():
     inspect.add_argument("archive", type=Path)
     inspect.add_argument("version")
     inspect.add_argument("build")
+    inspect.add_argument("--identity-only", action="store_true")
     args = parser.parse_args()
     if args.command == "latest":
         data = subprocess.check_output(["curl", "--fail", "--silent", "--show-error",
@@ -76,7 +78,7 @@ def main():
             raise ValueError("Unexpectedly large feed")
         record = feed_build(data)
     else:
-        record = inspect_archive(args.archive, args.version, args.build)
+        record = inspect_archive(args.archive, args.version, args.build, require_locales=not args.identity_only)
     print(json.dumps(record, separators=(",", ":")))
 
 

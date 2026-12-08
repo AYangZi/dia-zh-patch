@@ -4,7 +4,7 @@ set -euo pipefail
 [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && "$(uname -m)" == arm64 && "$(uname -s)" == Darwin ]] || exit 2
 root="${0:A:h:h:h}"
 stage="$(mktemp -d "${RUNNER_TEMP:?}/dia-e2e.XXXXXXXX")"
-export DIA_APP_PATH="$stage/Dia.app" DIA_ZH_STATE_DIR="$stage/state"
+export DIA_APP_PATH="$stage/Dia.app" DIA_ZH_STATE_DIR="$stage/state" DIA_ZH_ACCEPTANCE_COPY=1
 version="$1"
 build="$2"
 [[ "$version" =~ '^[0-9]+(\.[0-9]+){1,3}$' && "$build" =~ '^[0-9]+$' ]] || exit 2

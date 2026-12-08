@@ -15,6 +15,7 @@ trap cleanup EXIT
 
 node "$ROOT/tests/validate-project.mjs"
 zsh -n "$ROOT/dia-zh.command"
+zsh "$ROOT/tests/compat/runtime-gate.zsh"
 for script in "$ROOT"/scripts/*.zsh; do
   zsh -n "$script"
 done

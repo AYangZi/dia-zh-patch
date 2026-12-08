@@ -22,6 +22,7 @@ readonly OUTPUT_DIR_ABS="$(cd -- "$OUTPUT_DIR" && pwd -P)"
 ) | tar -xf - -C "$STAGE/$BASENAME"
 
 "$ROOT/scripts/build-menu.zsh" "$STAGE/$BASENAME/lib/DiaZhMenu.dylib"
+"$ROOT/scripts/build-companion.zsh" "$STAGE/$BASENAME/Dia中文菜单.app"
 rm -f "$OUTPUT_DIR_ABS/$BASENAME.zip" \
   "$OUTPUT_DIR_ABS/$BASENAME.zip.sha256"
 (

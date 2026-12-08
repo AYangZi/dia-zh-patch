@@ -51,6 +51,20 @@ class OfficialBuildTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 builds.inspect_archive(archive, "9.0", "998")
 
+    def test_companion_does_not_need_legacy_resource_layout(self):
+        with tempfile.TemporaryDirectory() as root:
+            archive = pathlib.Path(root) / "different-structure.zip"
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr(builds.APP + "Info.plist", plistlib.dumps(dict(
+                    CFBundleIdentifier="company.thebrowser.dia",
+                    CFBundleShortVersionString="9.0", CFBundleVersion="999")))
+                z.writestr(builds.APP + "MacOS/Dia", b"fixture")
+            identity = builds.inspect_archive(archive, "9.0", "999", require_locales=False)
+            self.assertEqual(identity["result"], "identity-only")
+            self.assertFalse(identity["runtimeVerified"])
+            with self.assertRaises(KeyError):
+                builds.inspect_archive(archive, "9.0", "999")
+
 
 if __name__ == "__main__":
     unittest.main()

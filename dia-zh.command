@@ -68,6 +68,7 @@ Dia 简体中文补丁 $PATCH_VERSION
   DIA_ZH_MODE=core         主动跳过已知 Build 的 WebUI 替换
   DIA_APP_PATH             Dia.app 路径，默认 /Applications/Dia.app
   DIA_ZH_STATE_DIR         备份、状态和报告目录
+  DIA_ZH_ACCEPTANCE_COPY=1 仅允许未验收 Build 在隔离验收副本上测试
   DIA_ZH_ASSUME_SMOKE_OK=1 非交互环境下接受启动冒烟检查
 EOF
 }
@@ -211,8 +212,29 @@ detect_coverage() {
     fi
   else
     COVERAGE_MODE="core"
-    COVERAGE_REASON="结构兼容的未知 Build，安全跳过 WebUI"
+    COVERAGE_REASON="结构符合核心模式；此检查不代表运行验收通过"
   fi
+}
+
+isolated_acceptance_copy() {
+  [[ "${DIA_ZH_ACCEPTANCE_COPY:-0}" == 1 && ! -L "$APP_PATH" &&
+     "$STATE_ROOT" == "${APP_PATH:h}/state" && ! -L "$STATE_ROOT" ]] || return 1
+  local parent base
+  parent="$(cd -- "${APP_PATH:h}" && pwd -P)" || return 1
+  if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && -n "${RUNNER_TEMP:-}" ]]; then
+    base="$(cd -- "$RUNNER_TEMP" && pwd -P)" || return 1
+    [[ "$parent" == "$base"/dia-e2e.* && "${parent:h}" == "$base" ]] && return 0
+  fi
+  base="$(cd -- "${TMPDIR:-/tmp}" && pwd -P)" || return 1
+  [[ "$parent" == "$base"/dia-local-verification.* && "${parent:h}" == "$base" ]]
+}
+
+require_runtime_evidence() {
+  # A known full build still has to pass its existing per-file hash checks.
+  [[ -n "$MANIFEST" ]] && return 0
+  isolated_acceptance_copy && return 0
+  python3 "$SCRIPT_DIR/scripts/compatibility.py" match --app "$APP_PATH" >/dev/null ||
+    die "没有与此 Dia 构建、macOS 和补丁匹配的运行验收。已停止安装；请使用官方版，或在隔离副本中验收。"
 }
 
 acquire_lock() {
@@ -575,7 +597,7 @@ smoke_test() {
   fi
 
   log "正在启动 Dia 进行冒烟检查…"
-  open -na "$APP_PATH"
+  open -na "$APP_PATH" || return 1
   local attempt
   for attempt in {1..30}; do
     pgrep -x "Dia" >/dev/null 2>&1 && break
@@ -599,7 +621,7 @@ smoke_test() {
   print -r -- "请检查：新标签页、普通网页、聊天、设置、扩展和菜单。"
   print -n -r -- "以上功能是否正常？输入 yes 提交，其他输入将自动回滚："
   local answer
-  read -r answer
+  read -r answer || return 1
   if [[ "$answer" != "yes" ]]; then
     print -ru2 -- "[dia-zh] 错误：用户未确认功能正常。"
     return 1
@@ -688,6 +710,7 @@ apply_patch_transaction() {
   validate_requested_mode
   verify_official_signature
   detect_coverage || die "当前 Dia 不兼容：$COVERAGE_REASON"
+  require_runtime_evidence
   check_chromium_locale
   preflight_menu_environment
   prepare_state_for_apply

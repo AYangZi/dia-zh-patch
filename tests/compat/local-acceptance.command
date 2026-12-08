@@ -14,10 +14,11 @@ if pgrep -x Dia >/dev/null; then print -u2 '请先正常退出正在使用的 Di
 verify_original "$official"
 version="$("$pb" -c 'Print :CFBundleShortVersionString' "$official/Contents/Info.plist")"
 build="$("$pb" -c 'Print :CFBundleVersion' "$official/Contents/Info.plist")"
-[[ "$version" == 1.60.1 && "$build" == 92169 ]] || { print -u2 "当前为 $version ($build)，此验收目标为 1.60.1 (92169)。"; exit 2; }
+[[ "$version" =~ '^[0-9]+(\.[0-9]+){1,3}$' && "$build" =~ '^[0-9]+$' ]] ||
+  { print -u2 '未读到有效的官方版本和构建号。'; exit 2; }
 print '仅在临时副本中安装并恢复汉化，使用当前 macOS 账号的 Dia 登录状态。'
 print '测试会打开本机测试网页；Dia 可能在当前资料留下测试标签或历史记录。需要隔离日常资料时，请使用已登录 Dia 的测试账号。'
-print '本次不会开启后台跟随。报告只在当前终端显示。'
+print "本次验收当前安装的 Dia $version ($build)，不会开启后台跟随。报告只在当前终端显示。"
 stage="$(mktemp -d "${TMPDIR:-/tmp}/dia-local-verification.XXXXXXXX")"
 server_pid=""
 keep=1
@@ -27,7 +28,7 @@ cleanup() {
   else rm -rf -- "$stage"; fi
 }
 trap cleanup EXIT
-export DIA_APP_PATH="$stage/Dia.app" DIA_ZH_STATE_DIR="$stage/state"
+export DIA_APP_PATH="$stage/Dia.app" DIA_ZH_STATE_DIR="$stage/state" DIA_ZH_ACCEPTANCE_COPY=1
 unset DIA_ZH_ASSUME_SMOKE_OK DIA_ZH_SKIP_SMOKE DIA_ZH_LIBRARY_ONLY
 export DIA_ZH_MODE=core
 ditto "$official" "$DIA_APP_PATH"

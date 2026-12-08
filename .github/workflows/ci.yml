@@ -31,6 +31,12 @@ jobs:
           finally:
               preference("write", old)
           PYTHON
+      - name: Build and check the standalone menu companion
+        run: |
+          /bin/zsh scripts/build-companion.zsh "$RUNNER_TEMP/Dia中文菜单.app"
+          xcrun swiftc -target arm64-apple-macos14.0 companion/MenuRules.swift tests/compat/companion-rules.swift -o "$RUNNER_TEMP/companion-rules"
+          "$RUNNER_TEMP/companion-rules" "$RUNNER_TEMP/Dia中文菜单.app/Contents/Resources"
+          codesign --verify --strict "$RUNNER_TEMP/Dia中文菜单.app"
       - name: Confirm arm64 release library
         run: |
           ./scripts/build-menu.zsh /tmp/DiaZhMenu.dylib

@@ -27,18 +27,15 @@ jobs:
           python3 tests/compat/test-build.py
           python3 tests/compat/test-match.py
           python3 tests/compat/test-follow.py
+          zsh tests/compat/runtime-gate.zsh
       - id: pick
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            python3 scripts/dia-build.py latest > "$RUNNER_TEMP/build.json"
-          else
-            echo '{"version":"1.60.1","build":"92169"}' > "$RUNNER_TEMP/build.json"
-          fi
+          python3 scripts/dia-build.py latest > "$RUNNER_TEMP/build.json"
           jq -r '"version=" + .version, "build=" + .build' "$RUNNER_TEMP/build.json" >> "$GITHUB_OUTPUT"
       - id: identity
         env:
           TARGET: ${{ steps.pick.outputs.build }}
-          INPUTS: ${{ hashFiles('dia-zh.command', 'native/**', 'scripts/**', 'translations/**', 'manifests/**', 'tests/**', '.github/workflows/compatibility.yml') }}
+          INPUTS: ${{ hashFiles('dia-zh.command', 'native/**', 'companion/**', 'scripts/**', 'translations/**', 'manifests/**', 'tests/**', '.github/workflows/compatibility.yml') }}
         run: echo "key=dia-verified-v1-$TARGET-$INPUTS" >> "$GITHUB_OUTPUT"
       - id: previous
         if: github.event_name == 'schedule'
@@ -74,8 +71,26 @@ jobs:
           name: acceptance-${{ matrix.os }}
           path: ${{ runner.temp }}/dia-catalog/records/*.json
           if-no-files-found: error
+  companion:
+    if: needs.detect.outputs.existing != 'true'
+    needs: detect
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Open About Dia via a matched Chinese companion command
+        env:
+          DIA_VERSION: ${{ needs.detect.outputs.version }}
+          DIA_BUILD: ${{ needs.detect.outputs.build }}
+        run: /bin/zsh tests/compat/companion-runtime.zsh "$DIA_VERSION" "$DIA_BUILD"
   publish-records:
-    needs: [detect, acceptance]
+    needs: [detect, acceptance, companion]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:

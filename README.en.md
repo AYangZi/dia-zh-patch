@@ -21,9 +21,10 @@ Download the macOS arm64 ZIP from GitHub Releases, verify its SHA-256 file,
 quit Dia, then double-click `dia-zh.command`. The stable commands are `apply`,
 `audit`, `status`, and `restore`.
 
-The installer automatically selects `full`, `core`, or `incompatible`
-coverage. Unknown but structurally compatible official builds use the safe
-core mode and never receive old WebUI replacements. Set `DIA_ZH_MODE=core` to
+The installer distinguishes `full`, `core`, and `incompatible` coverage.
+Passing the structural checks for an unknown build does not give installation
+permission: the current branch checks matching runtime evidence first. Unknown
+builds never receive old WebUI replacements. Set `DIA_ZH_MODE=core` to
 skip WebUI patching on a known build.
 
 The patch preserves Dia's automatic updater. After an official update, stale
@@ -41,3 +42,14 @@ signing details, recovery, and development instructions.
 ## Development branch for 1.60.1 (92169)
 
 Runtime acceptance includes visible Chinese menus, a local page, the context menu, tab switching and restoration. The optional follower checks signed records and uses a per-app macOS language preference only on a verified official build. A core-only result never activates this preference. Run `./dia-zh.command match`, `follow-on` or `follow-off`.
+
+On macOS 15 and 26, the stock Dia 1.60.1 menu stayed in English after the
+per-app language preference was applied. The native UI patch did not pass
+acceptance; same-build restoration did.
+
+The separate menu-bar companion is a candidate that re-reads fixed commands
+from the running, officially signed Dia each time it opens. It skips unknown
+or ambiguous entries, requires one-time macOS Accessibility approval, and
+does not change the browser, its preferences, or its updater. It can launch
+at login. It translates its own menu, not the browser's settings or chat
+interface. Build it on Apple Silicon with `./scripts/build-companion.zsh`.
